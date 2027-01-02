@@ -4,11 +4,11 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
+  isIgnoredModelPathSegment,
+  isModelInputPath,
   MODEL_MANIFEST_PATH,
-  MODEL_NON_SOURCE_TREES,
+  MODEL_SOURCE_TREE_BY_TYPE,
   MODEL_SOURCE_TREES,
-  MODEL_STORY_SOURCE_TREES,
-  RETIRED_MODEL_STORY_TREES,
   parseModelSourceFiles,
   type ModelSourceFile,
   type ModelSourceIssue,
@@ -22,38 +22,18 @@ import {
 
 export class ModelSourceChangedError extends Error {}
 
-const sourceTrees: readonly string[] = MODEL_SOURCE_TREES;
-const storyTrees: readonly string[] = Object.values(MODEL_STORY_SOURCE_TREES);
-export const MODEL_INPUT_TREES: readonly string[] = [
-  ...sourceTrees,
-  ...RETIRED_MODEL_STORY_TREES,
-];
-
-export const isIgnoredModelPathSegment = (name: string): boolean =>
-  name.startsWith('.') ||
-  name === '__pycache__' ||
-  MODEL_NON_SOURCE_TREES.some((tree) => tree === name);
-
-function isTreeJsonPath(relative: string, trees: readonly string[]): boolean {
-  if (!relative.endsWith('.json')) return false;
-  const parts = relative.split('/');
-  return trees.includes(parts[0]!) && !parts.some(isIgnoredModelPathSegment);
-}
-
 export function isModelSourcePath(relative: string): boolean {
   return (
-    relative === MODEL_MANIFEST_PATH || isTreeJsonPath(relative, sourceTrees)
+    relative === MODEL_MANIFEST_PATH ||
+    (isModelInputPath(relative) &&
+      MODEL_SOURCE_TREES.includes(relative.slice(0, relative.indexOf('/'))))
   );
 }
 
 export function isStorySourcePath(relative: string): boolean {
-  return isTreeJsonPath(relative, storyTrees);
-}
-
-export function isModelInputPath(relative: string): boolean {
   return (
-    relative === MODEL_MANIFEST_PATH ||
-    isTreeJsonPath(relative, MODEL_INPUT_TREES)
+    relative.startsWith(`${MODEL_SOURCE_TREE_BY_TYPE.story}/`) &&
+    isModelInputPath(relative)
   );
 }
 
@@ -95,36 +75,34 @@ const collectSourcePaths = async (
         ? entry.name
         : `${relativeDirectory}/${entry.name}`;
 
-    const inputTree =
-      !relativeDirectory && MODEL_INPUT_TREES.includes(relative);
-    const sourceFile = isModelInputPath(relative);
+    const inputFile = isModelInputPath(relative);
     if (
       entry.name.includes('\\') &&
-      (sourceFile ||
-        (relativeDirectory && entry.isDirectory()) ||
-        isModelInputPath(relative.replaceAll('\\', '/')))
+      (inputFile ||
+        entry.isDirectory() ||
+        isModelSourcePath(relative.replaceAll('\\', '/')))
     )
       throw new Error(
         `MODEL_UNSAFE_PATH: ${path.join(root, relative)} contains a literal backslash`,
       );
-    if (inputTree && !entry.isDirectory())
+    if (
+      !relativeDirectory &&
+      MODEL_SOURCE_TREES.includes(relative) &&
+      !entry.isDirectory()
+    )
       throw new Error(
         `MODEL_UNSAFE_PATH: ${path.join(root, relative)} is not a directory`,
       );
     if (
-      sourceFile &&
+      inputFile &&
       !entry.isFile() &&
       (!relativeDirectory || !entry.isDirectory())
     )
       throw new Error(
         `MODEL_UNSAFE_PATH: ${path.join(root, relative)} is not a regular file`,
       );
-    if (entry.isDirectory()) {
-      if (relativeDirectory || inputTree)
-        await collectSourcePaths(root, relative, files);
-      continue;
-    }
-    if (sourceFile) files.push(relative);
+    if (entry.isDirectory()) await collectSourcePaths(root, relative, files);
+    else if (inputFile) files.push(relative);
   }
 };
 

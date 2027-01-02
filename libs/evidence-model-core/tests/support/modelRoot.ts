@@ -4,9 +4,8 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
-  MODEL_MANIFEST_PATH,
-  MODEL_SOURCE_TREES,
-  RETIRED_MODEL_STORY_TREES,
+  isIgnoredModelPathSegment,
+  isModelInputPath,
   parseModelSourceFiles,
   type ModelSourceFile,
   type ModelSourceParseResult,
@@ -31,8 +30,7 @@ async function collectFiles(
   }
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     const { name } = entry;
-    if (name === 'generated' || name === '__pycache__' || name.startsWith('.'))
-      continue;
+    if (isIgnoredModelPathSegment(name)) continue;
     const relative = directory ? `${directory}/${name}` : name;
     if (entry.isDirectory()) await collectFiles(root, relative, files);
     else if (entry.isFile()) files.push(relative);
@@ -42,21 +40,13 @@ async function collectFiles(
 
 async function readModelRootFiles(root: string): Promise<ModelSourceFile[]> {
   const files: ModelSourceFile[] = [];
-  try {
-    files.push({
-      path: MODEL_MANIFEST_PATH,
-      content: await readFile(path.join(root, MODEL_MANIFEST_PATH), 'utf8'),
-    });
-  } catch (error) {
-    if (!isMissing(error)) throw error;
+  for (const relative of await collectFiles(root)) {
+    if (isModelInputPath(relative))
+      files.push({
+        path: relative,
+        content: await readFile(path.join(root, relative), 'utf8'),
+      });
   }
-  for (const tree of [...MODEL_SOURCE_TREES, ...RETIRED_MODEL_STORY_TREES])
-    for (const relative of await collectFiles(root, tree))
-      if (relative.endsWith('.json'))
-        files.push({
-          path: relative,
-          content: await readFile(path.join(root, relative), 'utf8'),
-        });
   return files;
 }
 

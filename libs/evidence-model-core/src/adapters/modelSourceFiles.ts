@@ -16,7 +16,6 @@ import {
 } from '@evidence/schema';
 import { ZodError } from 'zod';
 import { migrateParticipantAccess } from './migrateParticipantAccess.js';
-import { migrateStorytelling } from './migrateStorytelling.js';
 import { StorySourceProjectionError } from '../story/storySourceProjectionError.js';
 import { assertAuthoredStoryLinks } from '../story/operationFacts.js';
 import { applyStoryCatalog } from '../story/storyCatalog.js';
@@ -28,28 +27,19 @@ import {
 
 export const MODEL_MANIFEST_PATH = 'model.json';
 
-export const MODEL_STORY_SOURCE_TREES = { story: 'stories' } as const;
+export const MODEL_SOURCE_TREE_BY_TYPE = {
+  entity: 'entities',
+  relationship: 'relationships',
+  rule: 'rules',
+  story: 'stories',
+  assumption: 'assumptions',
+  dispute_playback: 'disputes',
+} as const satisfies Record<ModelItem['type'], string>;
 
-export const RETIRED_MODEL_STORY_TREES = [
-  'business-stories',
-  'domain-stories',
-  'fulfillment-stories',
-  'read-stories',
-  'journeys',
-] as const;
-
-export const MODEL_SOURCE_TREES = [
-  'entities',
-  'relationships',
-  'rules',
-  ...Object.values(MODEL_STORY_SOURCE_TREES),
-  'assumptions',
-  'disputes',
-] as const;
-
-const storyTree = MODEL_STORY_SOURCE_TREES.story;
-const sourceTrees: readonly string[] = MODEL_SOURCE_TREES;
-const retiredStoryTrees: readonly string[] = RETIRED_MODEL_STORY_TREES;
+export const MODEL_SOURCE_TREES: readonly string[] = Object.values(
+  MODEL_SOURCE_TREE_BY_TYPE,
+);
+const storyTree = MODEL_SOURCE_TREE_BY_TYPE.story;
 
 export const MODEL_NON_SOURCE_TREES = ['generated'] as const;
 
@@ -84,16 +74,20 @@ const normalizePath = (path: string): string =>
 
 const treeOf = (path: string): string => path.split('/', 1)[0]!;
 
-const isIgnoredPath = (path: string): boolean => {
-  const parts = path.split('/');
+export const isIgnoredModelPathSegment = (name: string): boolean =>
+  name.startsWith('.') ||
+  name === '__pycache__' ||
+  MODEL_NON_SOURCE_TREES.some((tree) => tree === name);
 
-  return parts.some(
-    (part) =>
-      part.startsWith('.') ||
-      part === '__pycache__' ||
-      (MODEL_NON_SOURCE_TREES as readonly string[]).includes(part),
+// Unknown trees participate in diagnostics and digests, never in writes.
+export function isModelInputPath(relative: string): boolean {
+  return (
+    relative === MODEL_MANIFEST_PATH ||
+    (relative.endsWith('.json') &&
+      relative.indexOf('/') > 0 &&
+      !relative.split('/').some(isIgnoredModelPathSegment))
   );
-};
+}
 
 const fileNameSegment = (value: string): string =>
   value.replaceAll('_', '-').replaceAll(/[^a-z0-9-]/g, '-');
@@ -114,36 +108,33 @@ type ModelItem =
   | DisputePlayback;
 
 const relativePathFor = (item: ModelItem): string => {
+  const tree = MODEL_SOURCE_TREE_BY_TYPE[item.type];
   if (item.type === 'entity') {
     const slug = slugOf(item.key);
-    return `${MODEL_SOURCE_TREES[0]}/${fileNameSegment(item.category)}-${fileNameSegment(item.kind)}--${slug}.json`;
+    return `${tree}/${fileNameSegment(item.category)}-${fileNameSegment(item.kind)}--${slug}.json`;
   }
 
   const slug = slugOf(item.id);
   if (item.type === 'relationship') {
-    return `${MODEL_SOURCE_TREES[1]}/relation--${slug}.json`;
+    return `${tree}/relation--${slug}.json`;
   }
 
   switch (item.type) {
     case 'story':
-      return `${MODEL_STORY_SOURCE_TREES.story}/story--${slug}.json`;
+      return `${tree}/story--${slug}.json`;
     case 'assumption':
-      return `assumptions/assumption--${slug}.json`;
+      return `${tree}/assumption--${slug}.json`;
     case 'dispute_playback':
-      return `disputes/dispute--${slug}.json`;
+      return `${tree}/dispute--${slug}.json`;
+    case 'rule':
+      return `${tree}/rule--${slug}.json`;
   }
-
-  return `${MODEL_SOURCE_TREES[2]}/rule--${slug}.json`;
 };
 
 export function parseSourceDocument(input: unknown): DomainModelDocument {
   if (!isRecord(input)) throw new Error('Expected a model source object');
-  const { entities, relationships } = input;
-  const stories = Array.isArray(input.stories)
-    ? migrateStorytelling(input.stories, ['stories'])
-    : input.stories;
+  const { entities, relationships, stories } = input;
   let source = input;
-  if (stories !== input.stories) source = { ...input, stories };
   if (
     Array.isArray(entities) &&
     Array.isArray(relationships) &&
@@ -158,7 +149,7 @@ export function parseSourceDocument(input: unknown): DomainModelDocument {
         ? { ...entity }
         : entity,
     );
-    source = { ...source, entities: participants };
+    source = { ...input, entities: participants };
     migrateParticipantAccess({
       ...source,
       stories: DomainModelDocumentSyntaxSchema.shape.stories.parse(stories),
@@ -209,9 +200,13 @@ export const modelSourcePaths = (
           `MODEL_UNSAFE_PATH: ${path} is not a POSIX model source path`,
         );
       const tree = segments[0]!;
-      if (retiredStoryTrees.includes(tree))
+      if (
+        !MODEL_SOURCE_TREES.includes(tree) ||
+        !path.endsWith('.json') ||
+        segments.some(isIgnoredModelPathSegment)
+      )
         throw new Error(
-          `MODEL_LEGACY_STORY_SOURCE: ${path} is a retired story source path`,
+          `MODEL_UNSAFE_PATH: ${path} is not a model source path`,
         );
       const canonicalTree = treeOf(canonical);
       if (
@@ -326,15 +321,7 @@ export function parseModelSourceFiles(
 
   for (const file of files) {
     const path = normalizePath(file.path);
-    const tree = treeOf(path);
-    if (
-      path !== MODEL_MANIFEST_PATH &&
-      (!path.includes('/') ||
-        !path.endsWith('.json') ||
-        isIgnoredPath(path) ||
-        (!sourceTrees.includes(tree) && !retiredStoryTrees.includes(tree)))
-    )
-      continue;
+    if (!isModelInputPath(path)) continue;
     const previousPath = seenPaths.get(path);
     if (previousPath !== undefined) {
       issues.push({
@@ -356,11 +343,12 @@ export function parseModelSourceFiles(
       continue;
     }
 
-    if (retiredStoryTrees.includes(tree)) {
+    const tree = treeOf(path);
+    if (!MODEL_SOURCE_TREES.includes(tree)) {
       issues.push({
         path,
-        code: 'story.source.retired',
-        message: `Retired story source directory '${tree}/'. Only '${storyTree}/' accepts stories.`,
+        code: 'source.tree.unknown',
+        message: `Unknown model source directory '${tree}/'. Expected one of: ${MODEL_SOURCE_TREES.join(', ')}.`,
       });
       continue;
     }
@@ -372,20 +360,6 @@ export function parseModelSourceFiles(
     }
 
     const type = parsed['type'];
-    if (
-      type === 'business_story' ||
-      type === 'domain_story' ||
-      type === 'fulfillment_story' ||
-      type === 'read_story' ||
-      type === 'journey'
-    ) {
-      issues.push({
-        path,
-        code: 'story.source.retired',
-        message: `Retired story document type '${type}'. Expected type 'story' with scenes.`,
-      });
-      continue;
-    }
     const isStory = type === 'story';
     if (isStory !== (tree === storyTree)) {
       issues.push({
@@ -394,6 +368,18 @@ export function parseModelSourceFiles(
         message: isStory
           ? `Story document type '${type}' belongs in '${storyTree}/'.`
           : `Unsupported document type ${JSON.stringify(type)} in story source directory '${tree}/'.`,
+      });
+      continue;
+    }
+
+    if (
+      typeof type !== 'string' ||
+      !Object.hasOwn(MODEL_SOURCE_TREE_BY_TYPE, type)
+    ) {
+      issues.push({
+        path,
+        code: 'source.type.unsupported',
+        message: `unsupported document type ${JSON.stringify(type)}.`,
       });
       continue;
     }
@@ -473,11 +459,6 @@ export function parseModelSourceFiles(
       case 'rule':
         document.rules.push(parsed as unknown as RuleAST);
         break;
-      default:
-        issues.push({
-          path,
-          message: `unsupported document type ${JSON.stringify(parsed['type'])}.`,
-        });
     }
   }
 
@@ -500,7 +481,7 @@ export function parseModelSourceFiles(
 
   if (stories.length) {
     try {
-      applyStoryCatalog(document, migrateStorytelling(stories));
+      applyStoryCatalog(document, stories);
     } catch (error) {
       if (error instanceof ZodError) {
         for (const issue of error.issues) {

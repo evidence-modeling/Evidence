@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { DomainIdSchema } from '../primitives/identifiers.js';
 import { EntityIdSchema, EntityASTSchema } from './entity.js';
 import { RelationshipASTSchema } from './relationship.js';
-import { StoryCatalogSchema } from '../story/story.js';
+import { StoryCatalogSchema, StorySchema } from '../story/story.js';
 import { AssumptionSchema } from '../review/assumption.js';
 import { DisputePlaybackSchema } from '../review/dispute.js';
 import { RuleASTSchema } from './rule.js';
@@ -82,10 +82,11 @@ export function isDomainModelDocumentShape(
         typeof story === 'object' &&
         'type' in story &&
         story.type === 'story' &&
-        !('steps' in story) &&
-        !('storytelling' in story) &&
         'scenes' in story &&
-        Array.isArray(story.scenes),
+        Array.isArray(story.scenes) &&
+        Object.keys(story).every((key) =>
+          Object.hasOwn(StorySchema.shape, key),
+        ),
     ) &&
     Object.keys(candidate).every((key) =>
       Object.hasOwn(DomainModelDocumentSyntaxSchema.shape, key),

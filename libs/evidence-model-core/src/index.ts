@@ -149,11 +149,12 @@ export {
 } from './keyData/keyDataLedger.js';
 
 export {
+  isIgnoredModelPathSegment,
+  isModelInputPath,
   MODEL_MANIFEST_PATH,
   MODEL_NON_SOURCE_TREES,
   MODEL_SOURCE_TREES,
-  MODEL_STORY_SOURCE_TREES,
-  RETIRED_MODEL_STORY_TREES,
+  MODEL_SOURCE_TREE_BY_TYPE,
   modelSourcePaths,
   parseModelSourceFiles,
   parseSourceDocument,

@@ -30,7 +30,9 @@ my-business-project/
 │   │   ├── entities/*.json             # 上下文、参与方、角色与业务凭证
 │   │   ├── relationships/*.json        # references 与 plays_role 关系
 │   │   ├── rules/*.json                # CEL 派生、前置、完成与违约规则
-│   │   └── stories/story--<slug>.json  # 一条故事的幕、叙述、操作和引用
+│   │   ├── stories/story--<slug>.json  # 一条故事的幕、叙述、操作和引用
+│   │   ├── assumptions/*.json          # 待确认假设
+│   │   └── disputes/*.json             # 争议回放
 │   ├── delivery/
 │   │   ├── release/                    # openapi.json、topology.json、interaction-map.json、delivery-status.json
 │   │   ├── docs/                       # 按需：index.html 与本地 Scalar 资源
@@ -55,6 +57,8 @@ my-business-project/
 ```
 
 `.evidence/model/stories/` 是唯一的故事源目录。每份 [Story](./dsl-schema) 有独立的 `id`，文件名中的 `<slug>` 不是引用标识。`.evidence/stories/` 存放生成的报告，不能作为故事源导入。
+
+源目录下可以嵌套子目录。模型根下其他目录中的 `.json` 文件会触发 `source.tree.unknown`，也会影响工作区摘要。请把笔记、备份等放在 `.evidence/model/` 之外。读取和监听均跳过 `generated/`、`__pycache__/` 和以点开头的路径段。
 
 ## 核对并重新发布
 

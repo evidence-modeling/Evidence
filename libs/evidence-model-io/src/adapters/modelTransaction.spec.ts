@@ -15,6 +15,7 @@ import type { ModelDirectorySnapshot } from './diskAdapter.js';
 
 import {
   commitModelDirectory,
+  ModelSourceChangedError,
   ModelTransactionUnknownError,
   readModelDirectory,
   readModelFingerprint,
@@ -293,6 +294,24 @@ describe('model publication journal', () => {
       resume();
     }
     await expect(reading).rejects.toBeInstanceOf(ModelTransactionUnknownError);
+  });
+
+  it('aborts publication if JSON appears in an unknown tree after preparation', async () => {
+    const file = join(root, 'notes', 'draft.json');
+    await fsp.mkdir(join(root, 'notes'));
+    await expect(
+      commitModelDirectory(root, next, {
+        expectedDigest: before.sourceDigest,
+        transaction: {
+          operationId,
+          prepared: () => writeFile(file, '{}'),
+          beforePublish: vi.fn(),
+        },
+      }),
+    ).rejects.toBeInstanceOf(ModelSourceChangedError);
+    expect(await readFile(file, 'utf8')).toBe('{}');
+    await rm(file);
+    expect((await readModelDirectory(root)).files).toEqual(before.files);
   });
 
   it('checks cancellation last and discards the journal without changing any model file', async () => {

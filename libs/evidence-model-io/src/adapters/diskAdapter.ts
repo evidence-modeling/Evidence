@@ -93,16 +93,17 @@ function parseOrderedModelFiles(files: ModelSourceFile[]) {
   );
 }
 
-function assertValidStorySources(issues: readonly ModelSourceIssue[]): void {
-  const storyIssues = issues.filter(
+function assertWritableSources(issues: readonly ModelSourceIssue[]): void {
+  const blocking = issues.filter(
     ({ path, code }) =>
       path === MODEL_MANIFEST_PATH ||
       isStorySourcePath(path) ||
-      code?.startsWith('story.'),
+      code?.startsWith('story.') ||
+      code?.startsWith('source.'),
   );
-  if (storyIssues.length)
+  if (blocking.length)
     throw new Error(
-      storyIssues.map(({ path, message }) => `${path}: ${message}`).join('\n'),
+      blocking.map(({ path, message }) => `${path}: ${message}`).join('\n'),
     );
 }
 
@@ -148,7 +149,7 @@ const removeStaleFiles = async (
     }
 
     const absolute = path.join(root, file.path);
-    await assertRegularFile(absolute);
+    await assertSourceFile(root, file.path);
     assertExpected(file.path, await readIfPresent(absolute), expected);
     await rm(absolute);
     removed.push(file.path);
@@ -167,7 +168,7 @@ export async function writeModelDirectory(
 ): Promise<WriteModelResult> {
   const existing = await readModelRootFiles(root);
   const current = parseModelSourceFiles(existing);
-  if (existing.length) assertValidStorySources(current.issues);
+  if (existing.length) assertWritableSources(current.issues);
   const expected =
     options.expectedFiles &&
     new Map(options.expectedFiles.map(({ path, content }) => [path, content]));
@@ -177,7 +178,7 @@ export async function writeModelDirectory(
     sortKeys: options.sortKeys,
     sourcePaths: current.sourcePaths,
   });
-  assertValidStorySources(parseModelSourceFiles(files).issues);
+  assertWritableSources(parseModelSourceFiles(files).issues);
   for (const file of files) await assertSourceFile(root, file.path);
   const desired = new Set(files.map((file) => file.path));
   const written: string[] = [];

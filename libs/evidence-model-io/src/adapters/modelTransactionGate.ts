@@ -35,6 +35,9 @@ export type TransactionState = {
 export function readTransactionState(
   root: string,
 ): TransactionState | undefined {
+  const model = lstatSync(path.resolve(root), { throwIfNoEntry: false });
+  if (model && !model.isDirectory())
+    throw Error(`MODEL_UNSAFE_PATH: ${root} is not a directory`);
   try {
     const directory = transactionDirectory(root);
     const entry = lstatSync(directory, { throwIfNoEntry: false });

@@ -49,17 +49,20 @@ describe('model source watching (real filesystem)', () => {
         'entities/a/one.json',
         'rules/a/b/two.json',
         'stories/a/b/c/story--publish.json',
-        'business-stories/a/b/c/three.json',
-        'domain-stories/a/b/four.json',
-        'fulfillment-stories/a/five.json',
+        'notes/a/b/c/three.json',
+        'drafts/a/b/four.json',
+        'invalid/a/five.json',
       ];
       const paths = [
         ...files,
         'entities/.hidden/one.json',
         'rules/a/generated/two.json',
-        'fulfillment-stories/a/__pycache__/three.json',
+        'invalid/a/__pycache__/three.json',
         'stories/generated/four.json',
+        'notes/generated/five.json',
+        'generated/six.json',
         '.scratch.json',
+        'scratch.json',
       ];
       for (const relative of reversed ? paths.reverse() : paths) {
         const file = path.join(fm, relative);
@@ -128,16 +131,16 @@ describe('model source watching (real filesystem)', () => {
     expect(seen()).toEqual([format, storyPath]);
   });
 
-  it('observes retired JSON so adding and removing a source error triggers a reload', async () => {
+  it('reloads when JSON in an unknown tree changes or is removed', async () => {
     const source = path.join(root, 'model');
-    await mkdir(source);
+    const file = path.join(source, 'notes', 'draft.json');
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, '{}');
     await start(source);
-    const retired = path.join(source, 'journeys', 'old.json');
-    await mkdir(path.dirname(retired));
-    await writeFile(retired, '{}');
-    await received(retired);
-    await rm(retired);
-    await expect.poll(seen).toEqual([retired, retired]);
+    await writeFile(file, '{"changed":true}');
+    await received(file);
+    await rm(file);
+    await expect.poll(seen).toEqual([file, file]);
   });
 
   it('cancels pending notifications and releases resources on close', async () => {

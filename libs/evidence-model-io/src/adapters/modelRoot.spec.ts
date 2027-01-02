@@ -98,51 +98,69 @@ describe('model source selection', () => {
     },
   );
 
-  it.each([
-    'stories',
-    'business-stories',
-    'domain-stories',
-    'fulfillment-stories',
-    'read-stories',
-    'journeys',
-  ])('rejects a symlink in place of the %s directory', async (directory) => {
+  it.each(['', 'stories', 'assumptions', 'disputes'])(
+    'rejects a symlink in place of the model/%s directory',
+    async (directory) => {
+      const model = path.join(root, 'model');
+      if (directory) await mkdir(model);
+      const outside = path.join(root, 'outside');
+      await mkdir(outside);
+      const file = path.join(outside, 'external.json');
+      await writeFile(file, '{}');
+      await symlink(outside, path.join(model, directory), 'junction');
+      await expect(readModelRoot(model)).rejects.toThrow(
+        `MODEL_UNSAFE_PATH: ${path.join(model, directory)} is not a directory`,
+      );
+      await expect(
+        writeModelDirectory(model, createProcurementModel()),
+      ).rejects.toThrow('MODEL_UNSAFE_PATH');
+      expect(await readFile(file, 'utf8')).toBe('{}');
+    },
+  );
+
+  it('skips directory links, ignored segments and non-manifest root files', async () => {
     const model = path.join(root, 'model');
     await writeModelDirectory(model, createProcurementModel());
+    const before = await readStableModelRoot(model);
+    for (const relative of [
+      'README.md',
+      'scratch.json',
+      'generated/output.json',
+      'notes/draft.txt',
+      'notes/.hidden/input.json',
+      'notes/generated/output.json',
+      'notes/__pycache__/cached.json',
+    ]) {
+      const file = path.join(model, relative);
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, '{');
+    }
     const outside = path.join(root, 'outside');
     await mkdir(outside);
-    const legacy = path.join(outside, 'old.json');
-    await writeFile(legacy, '{}');
-    await symlink(outside, path.join(model, directory), 'junction');
-    await expect(readModelRoot(model)).rejects.toThrow(
-      `MODEL_UNSAFE_PATH: ${path.join(model, directory)} is not a directory`,
-    );
-    await expect(
-      writeModelDirectory(model, createProcurementModel()),
-    ).rejects.toThrow('MODEL_UNSAFE_PATH');
-    expect(await readFile(legacy, 'utf8')).toBe('{}');
+    await writeFile(path.join(outside, 'external.json'), '{}');
+    await symlink(outside, path.join(model, 'shortcut'), 'junction');
+    await symlink(outside, path.join(model, 'notes', 'link'), 'junction');
+    expect(await before.rereadDigest()).toBe(before.digest);
+    const result = await writeModelDirectory(model, before.document);
+    expect(result.removed).toEqual([]);
   });
 
-  it('ignores files outside the model source trees without changing them', async () => {
-    const model = path.join(root, 'model');
-    await writeModelDirectory(model, createProcurementModel());
-    const before = await readModelRoot(model);
-    const readDigest = async () =>
-      modelDigestOf(
-        (await readModelRootBytes(model)).map(({ path, bytes }) => ({
-          path,
-          content: bytes,
-        })),
-      );
-    const digest = await readDigest();
-    const notes = path.join(model, 'notes');
-    await mkdir(notes);
-    const file = path.join(notes, 'scratch.json');
-    await writeFile(file, '{');
-
-    expect(before.issues).toEqual([]);
-    expect(await readModelRoot(model)).toEqual(before);
-    expect(await readDigest()).toBe(digest);
-    expect(await readFile(file, 'utf8')).toBe('{');
+  it('reports each JSON file in an unknown tree without importing it', async () => {
+    const document = createProcurementModel();
+    await writeModelDirectory(root, document);
+    const before = await readStableModelRoot(root);
+    await mkdir(path.join(root, 'notes', 'drafts'), { recursive: true });
+    const files = ['notes/drafts/one.json', 'notes/two.json'];
+    for (const file of files)
+      await writeFile(path.join(root, file), JSON.stringify(document.rules[0]));
+    const after = await readStableModelRoot(root);
+    expect(after.issues).toMatchObject(
+      files.map((path) => ({ path, code: 'source.tree.unknown' })),
+    );
+    expect(after.document).toEqual(before.document);
+    expect(after.sourcePaths).toEqual(before.sourcePaths);
+    expect(after.digest).not.toBe(before.digest);
+    expect(await before.rereadDigest()).toBe(after.digest);
   });
 });
 

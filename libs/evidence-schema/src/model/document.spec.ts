@@ -66,6 +66,15 @@ describe('document shape guard', () => {
     expect(isDomainModelDocumentShape(loadFixtureModel())).toBe(true);
   });
 
+  it('rejects extra story fields even on the lightweight check', () => {
+    expect(
+      isDomainModelDocumentShape({
+        ...createEmptyDomainModel(),
+        stories: [{ type: 'story', scenes: [], unrecognized: true }],
+      }),
+    ).toBe(false);
+  });
+
   it('rejects missing collections', () => {
     const document = createEmptyDomainModel() as unknown as Record<
       string,

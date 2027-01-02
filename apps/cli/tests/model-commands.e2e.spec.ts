@@ -70,7 +70,9 @@ it('reports unsupported sources without suggesting a conversion command', async 
   await writeFile(path.join(model, 'journeys/old.json'), '{}');
   const checked = run(['check']);
   await expect(checked).rejects.toMatchObject({
-    stderr: expect.stringContaining('journeys/old.json: Retired story'),
+    stderr: expect.stringContaining(
+      'journeys/old.json: Unknown model source directory',
+    ),
   });
   await expect(checked).rejects.toMatchObject({
     stderr: expect.not.stringContaining('migrate'),

@@ -2,7 +2,7 @@ import { lstatSync, opendirSync, realpathSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   MODEL_MANIFEST_PATH,
-  MODEL_STORY_SOURCE_TREES,
+  MODEL_SOURCE_TREE_BY_TYPE,
 } from '@evidence/model-core';
 import type { ZodType } from 'zod';
 import { writeFileAtomically } from './adapters/atomicIo.js';
@@ -15,7 +15,7 @@ export const WORKSPACE_RELATIVE_PATHS = {
   evidenceDir,
   modelDir,
   rulesDir: `${modelDir}/rules`,
-  modelStoriesDir: `${modelDir}/${MODEL_STORY_SOURCE_TREES.story}`,
+  modelStoriesDir: `${modelDir}/${MODEL_SOURCE_TREE_BY_TYPE.story}`,
   manifestFile: `${modelDir}/${MODEL_MANIFEST_PATH}`,
   configFile: `${evidenceDir}/config.json`,
   indexFile: `${evidenceDir}/INDEX.md`,

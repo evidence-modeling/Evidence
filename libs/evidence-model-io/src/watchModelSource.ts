@@ -2,12 +2,11 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { watch } from 'chokidar';
 
-import { MODEL_MANIFEST_PATH } from '@evidence/model-core';
 import {
-  MODEL_INPUT_TREES,
   isIgnoredModelPathSegment,
   isModelInputPath,
-} from './adapters/modelRoot.js';
+} from '@evidence/model-core';
+
 const DEFAULT_DEBOUNCE_MS = 200;
 
 export interface ModelWatcher {
@@ -66,14 +65,12 @@ export const watchModelSource = (
         [...explicit].some((extra) => within(file, extra))
       )
         return false;
-      const relative = path.relative(target, file);
-      const parts = relative.split(path.sep);
-      if (!MODEL_INPUT_TREES.includes(parts[0] ?? ''))
-        return relative !== MODEL_MANIFEST_PATH;
-      return (
-        parts.some(isIgnoredModelPathSegment) ||
-        (stats !== undefined && !stats.isDirectory() && !relevant(file))
-      );
+      if (!within(target, file)) return true;
+      if (stats && !stats.isDirectory()) return !relevant(file);
+      return path
+        .relative(target, file)
+        .split(path.sep)
+        .some(isIgnoredModelPathSegment);
     },
   });
   const ready = new Promise<void>((resolve) => watcher.once('ready', resolve));

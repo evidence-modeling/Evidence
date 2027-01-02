@@ -189,11 +189,13 @@ describe('writeModelDirectory', () => {
   });
 
   it.each([
-    ['business-stories/nested/old.json', '{}'],
-    ['stories/misfiled.json', '{"type":"read_story","id":"old"}'],
+    ['notes/nested/invalid.json', '{', 'source.tree.unknown'],
+    ['validation/suite.json', '{}', 'source.tree.unknown'],
+    ['stories/misfiled.json', '{"type":"note"}', 'story.source.type'],
+    ['rules/misfiled.json', '{"type":"note"}', 'source.type.unsupported'],
   ])(
-    'refuses to overwrite or remove retired story source %s',
-    async (file, bytes) => {
+    'refuses to overwrite or remove unsupported input %s',
+    async (file, bytes, code) => {
       const model = createProcurementModel();
       await writeModelDirectory(root, model);
       const before = await readModelDirectory(root);
@@ -201,13 +203,7 @@ describe('writeModelDirectory', () => {
       await mkdir(dirname(absolute), { recursive: true });
       await writeFile(absolute, bytes);
       const invalid = await readModelDirectory(root);
-      expect(invalid.issues).toEqual([
-        {
-          path: file,
-          code: 'story.source.retired',
-          message: expect.stringMatching(/Retired story/),
-        },
-      ]);
+      expect(invalid.issues).toMatchObject([{ path: file, code }]);
       expect(invalid.sourceDigest).not.toBe(before.sourceDigest);
       model.manifest.name = 'Do not publish';
       await expect(writeModelDirectory(root, model)).rejects.toThrow(file);
@@ -452,29 +448,6 @@ describe('writeModelDirectory', () => {
       }),
     ).rejects.toThrow('MODEL_UNSAFE_PATH');
     expect(await readFile(join(root, relative), 'utf8')).toBe('unmanaged');
-  });
-  it('never touches trees owned by other skills', async () => {
-    await writeModelDirectory(root, createProcurementModel());
-    await mkdir(join(root, 'validation'), { recursive: true });
-    await writeFile(join(root, 'validation', 'suite.json'), '{}');
-
-    const reduced = createProcurementModel();
-
-    reduced.entities = reduced.entities.filter(
-      (entity) => entity.id !== '3c0e5263-42ec-5f9e-aeb0-40fcae87db65',
-    );
-    reduced.relationships = reduced.relationships.filter(
-      (relationship) =>
-        relationship.sourceRef !== '3c0e5263-42ec-5f9e-aeb0-40fcae87db65' &&
-        relationship.targetRef !== '3c0e5263-42ec-5f9e-aeb0-40fcae87db65',
-    );
-
-    const result = await writeModelDirectory(root, reduced);
-
-    expect(result.removed).not.toContain('validation/suite.json');
-    expect(await readFile(join(root, 'validation', 'suite.json'), 'utf8')).toBe(
-      '{}',
-    );
   });
 
   it('sorts keys when requested', async () => {

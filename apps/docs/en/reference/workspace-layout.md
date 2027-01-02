@@ -30,7 +30,9 @@ my-business-project/
 │   │   ├── entities/*.json             # Contexts, participants, roles, and evidence
 │   │   ├── relationships/*.json        # `references` and `plays_role` links
 │   │   ├── rules/*.json                # CEL derivation, invariant, completion & breach rules
-│   │   └── stories/story--<slug>.json  # One story with scenes, prose, operations and calls
+│   │   ├── stories/story--<slug>.json  # One story with scenes, prose, operations and calls
+│   │   ├── assumptions/*.json          # Pending assumptions
+│   │   └── disputes/*.json             # Dispute playbacks
 │   ├── delivery/
 │   │   ├── release/                    # openapi.json, topology.json, interaction-map.json, delivery-status.json
 │   │   ├── docs/                       # Optional: index.html and local Scalar assets
@@ -55,6 +57,8 @@ my-business-project/
 ```
 
 `.evidence/model/stories/` is the only story source tree. Each [Story](./dsl-schema) has its own `id`; the filename slug is not an identifier for references. `.evidence/stories/` contains generated reports, not importable sources.
+
+Source directories can contain subdirectories. JSON files in other directories under the model root trigger `source.tree.unknown` and affect the workspace digest. Keep notes and backups outside `.evidence/model/`. Both the reader and the watcher skip `generated/`, `__pycache__/` and path segments starting with a dot.
 
 ## Review and republish
 

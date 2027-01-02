@@ -1,4 +1,4 @@
-import { StorySchema, type DomainModelDocument } from '@evidence/schema';
+import type { DomainModelDocument } from '@evidence/schema';
 import { createCatalogModel } from '../testing/aggregateFixture.js';
 import { describe, expect, it } from 'vitest';
 
@@ -64,180 +64,26 @@ describe('bundled model sources', () => {
   });
 });
 
-describe('legacy story source migration', () => {
+it('rejects out-of-line narration in bundles and at the source path', () => {
   const model = createProcurementModel();
-  const payment = createPaymentSource();
-  const [sign, request, confirm] = issueScene(payment).steps;
-  const path = 'stories/custom/payment.json';
-  const read = (source: unknown) =>
-    parseModelSourceFiles(
-      [
-        ...serializeDomainModel(model),
-        { path, content: JSON.stringify(source) },
-      ],
-      { validate: true },
-    );
-  const preview = { actor: '小林', activity: '试读', workObject: '文章' };
-
-  it('inlines activities in order without renaming referenced steps or mutating the source', () => {
-    const send = {
-      actor: '店员',
-      recipient: '小林',
-      activity: '发送',
-      workObject: '账单',
-      objectRef: request!.objectRef,
-    };
-    const legacy = {
-      ...payment,
-      storytelling: {
-        granularity: 'overview',
-        activities: [
-          {
-            ...send,
-            id: 'request',
-            afterStepId: 'sign',
-            group: '交付',
-            annotation: '发送电子账单',
-          },
-          { ...preview, id: 'first' },
-          { ...preview, id: 'activity-request', afterStepId: 'sign' },
-          { ...preview, id: 'input.again' },
-        ],
-        steps: [{ stepId: 'request', annotation: '按订单核对', group: '核对' }],
-      },
-    };
-    const original = structuredClone(legacy);
-    expect(StorySchema.safeParse(legacy).success).toBe(false);
-    const { document, issues, sourcePaths } = read(legacy);
-    expect(issues).toEqual([]);
-    expect(sourcePaths.get(payment.id)).toBe(path);
-    const story = document.stories[0]!;
-    expect(story).not.toHaveProperty('storytelling');
-    const opening = {
-      kind: 'narrative',
-      text: '小林试读文章',
-      activity: preview,
-    };
-    expect(story.scenes[0]!.steps).toEqual([
-      { ...opening, id: 'first' },
-      { ...opening, id: 'activity-input.again' },
-      sign,
-      {
-        kind: 'narrative',
-        id: 'activity-request-2',
-        text: '店员向小林发送账单',
-        activity: send,
-        group: '交付',
-        annotation: '发送电子账单',
-      },
-      { ...opening, id: 'activity-request' },
-      { ...request, annotation: '按订单核对', group: '核对' },
-      confirm,
-    ]);
-    expect(
-      parseSourceDocument({ ...model, stories: [legacy] }).stories,
-    ).toEqual([story]);
-    expect(legacy).toEqual(original);
-    const saved = serializeDomainModel(document, { sourcePaths });
-    expect(
-      JSON.parse(saved.find((file) => file.path === path)!.content),
-    ).toEqual(story);
-    expect(parseModelSourceFiles(saved).document.stories).toEqual([story]);
-  });
-
-  it('keeps notes and anchored activities in their original scenes', () => {
-    const intro = { kind: 'narrative', id: 'intro', text: '先了解条款。' };
-    const call = {
-      kind: 'reference',
-      id: 'checkout',
-      storyRef: payment.id,
-      bindings: {},
-    };
-    const source = {
-      type: 'story',
-      id: 'order',
-      title: '订购',
-      inputs: {},
-      scenes: [
-        { id: 'pre', title: '准备', steps: [intro] },
-        { id: 'pay', title: '付款', steps: [call] },
-      ],
-      storytelling: {
-        activities: [
-          { ...preview, id: 'again', afterStepId: call.id },
-          { ...preview, id: 'first', afterStepId: intro.id },
-        ],
-        steps: [
-          { stepId: call.id, group: '结算' },
-          { stepId: intro.id, annotation: '先读完' },
-        ],
-      },
-    };
-    const loaded = parseSourceDocument({
-      ...model,
-      stories: [payment, source],
-    });
-    expect(loaded.stories[1]!.scenes.map((scene) => scene.steps)).toMatchObject(
-      [
-        [{ ...intro, annotation: '先读完' }, { id: 'first' }],
-        [{ ...call, group: '结算' }, { id: 'again' }],
-      ],
-    );
-  });
-
-  it.each([
-    [
-      { activities: [{ ...preview, id: 'try', afterStepId: 'try' }] },
-      'activities.0.afterStepId',
-    ],
-    [
-      {
-        activities: [
-          { ...preview, id: 'try' },
-          { ...preview, id: 'try' },
-        ],
-      },
-      'activities.1.id',
-    ],
-    [
-      { activities: [{ ...preview, id: 'try', actor: ' ' }] },
-      'activities.0.actor',
-    ],
-    [
-      { activities: [{ ...preview, id: 'try', objectRef: 'not-an-id' }] },
-      'activities.0.objectRef',
-    ],
-    [{ steps: [{ stepId: 'missing' }] }, 'steps.0.stepId'],
-    [{ steps: [{ stepId: 'sign' }, { stepId: 'sign' }] }, 'steps.1.stepId'],
-    [{ granularity: 'unknown' }, 'granularity'],
-  ] as const)(
-    'reports invalid legacy data at its source: %s',
-    (storytelling, field) => {
-      const story = { ...payment, storytelling };
-      expect(read(story).issues).toContainEqual({
-        path,
-        code: 'story.shape',
-        message: expect.stringContaining(`storytelling.${field}`),
-      });
-      expect(() =>
-        parseSourceDocument({ ...model, stories: [story] }),
-      ).toThrow();
-    },
+  const story = {
+    ...createPaymentSource(),
+    storytelling: { steps: [{ stepId: 'sign', annotation: '旧注释' }] },
+  };
+  expect(() => parseSourceDocument({ ...model, stories: [story] })).toThrow(
+    'storytelling',
   );
-
-  it('does not silently overwrite conflicting inline annotations', () => {
-    const story = createPaymentSource();
-    story.scenes[0]!.steps[0]!.annotation = '新注释';
-    const { issues } = read({
-      ...story,
-      storytelling: { steps: [{ stepId: 'sign', annotation: '旧注释' }] },
-    });
-    expect(issues).toContainEqual({
-      path,
-      code: 'story.shape',
-      message: expect.stringContaining('storytelling.steps.0.annotation'),
-    });
+  const path = 'stories/custom/payment.json';
+  const { issues, document } = parseModelSourceFiles([
+    ...serializeDomainModel(model),
+    { path, content: JSON.stringify(story) },
+  ]);
+  expect(issues).toContainEqual({
+    path,
+    code: 'story.shape',
+    message: expect.stringContaining('storytelling'),
   });
+  expect(document.stories).toEqual([]);
 });
 
 describe('modelSourcePaths', () => {
@@ -264,6 +110,13 @@ describe('modelSourcePaths', () => {
     expect(paths.get('rule.payment-completed')).toBe(
       'rules/rule--payment-completed.json',
     );
+  });
+
+  it('never writes a retained story path outside the source trees', () => {
+    const story = createPaymentSource();
+    expect(() =>
+      modelSourcePaths([story], new Map([[story.id, 'drafts/payment.json']])),
+    ).toThrow('MODEL_UNSAFE_PATH');
   });
 
   it('rejects two retained IDs assigned the same file destination', () => {
@@ -370,33 +223,30 @@ describe('serializeDomainModel', () => {
 
 describe('parseModelSourceFiles', () => {
   it.each([false, true])(
-    'rejects retired sources with validate=%s',
+    'rejects unknown trees and types before registering IDs with validate=%s',
     (validate) => {
-      const retired = [
-        { path: 'business-stories/nested/old.json', content: 'not even JSON' },
-        { path: 'domain-stories/old.json', content: '{}' },
-        { path: 'read-stories/read.json', content: '{}' },
-        { path: 'journeys/journey.json', content: '{}' },
-        {
-          path: 'fulfillment-stories/misnamed.json',
-          content: '{"type":"story","id":"payment"}',
-        },
-        {
-          path: 'rules/old-read.json',
-          content: '{"type":"read_story","id":"read"}',
-        },
-      ];
-      const files = [
-        ...serializeDomainModel(createProcurementModel()),
-        ...retired,
-      ];
-      expect(parseModelSourceFiles(files, { validate }).issues).toEqual(
-        retired.map(({ path }) => ({
-          path,
-          code: 'story.source.retired',
-          message: expect.stringMatching(/Retired story/),
-        })),
+      const model = createProcurementModel();
+      const payment = createPaymentSource();
+      model.stories.push(payment);
+      const { issues, document, sourcePaths } = parseModelSourceFiles(
+        [
+          { path: 'drafts/nested/bad.json', content: 'not even JSON' },
+          { path: 'journeys/old.json', content: JSON.stringify(payment) },
+          {
+            path: 'rules/other.json',
+            content: JSON.stringify({ type: 'other', id: payment.id }),
+          },
+          ...serializeDomainModel(model),
+        ],
+        { validate },
       );
+      expect(issues.map(({ path, code }) => [path, code])).toEqual([
+        ['drafts/nested/bad.json', 'source.tree.unknown'],
+        ['journeys/old.json', 'source.tree.unknown'],
+        ['rules/other.json', 'source.type.unsupported'],
+      ]);
+      expect(document.stories).toEqual(model.stories);
+      expect(sourcePaths.get(payment.id)).toBe('stories/story--payment.json');
     },
   );
 
@@ -585,26 +435,23 @@ describe('parseModelSourceFiles', () => {
     ]);
   });
 
-  it.each([
-    'domain_story',
-    'business_story',
-    'fulfillment_story',
-    'read_story',
-    'journey',
-  ])('rejects %s even in the current story directory', (type) => {
-    const path = 'stories/custom.json';
-    const { issues } = parseModelSourceFiles([
-      ...serializeDomainModel(createProcurementModel()),
-      { path, content: JSON.stringify({ ...createPaymentSource(), type }) },
-    ]);
-    expect(issues).toEqual([
-      {
-        path,
-        code: 'story.source.retired',
-        message: expect.stringContaining(type),
-      },
-    ]);
-  });
+  it.each(['read_story', 'journey', 'rule', 'unknown'])(
+    'rejects %s in the story directory',
+    (type) => {
+      const path = 'stories/custom.json';
+      const { issues } = parseModelSourceFiles([
+        ...serializeDomainModel(createProcurementModel()),
+        { path, content: JSON.stringify({ ...createPaymentSource(), type }) },
+      ]);
+      expect(issues).toEqual([
+        {
+          path,
+          code: 'story.source.type',
+          message: expect.stringContaining(type),
+        },
+      ]);
+    },
+  );
 
   it('diagnoses unrecognized manifest fields', () => {
     const model = createProcurementModel();

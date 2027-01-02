@@ -3,7 +3,12 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual as same } from 'node:util';
-import { RETIRED_MODEL_STORY_TREES } from '@evidence/model-core';
+import {
+  isModelInputPath,
+  MODEL_MANIFEST_PATH,
+  MODEL_SOURCE_TREE_BY_TYPE,
+  MODEL_SOURCE_TREES,
+} from '@evidence/model-core';
 import { StorySchema } from '@evidence/schema';
 
 export function operationsOf(story) {
@@ -46,12 +51,11 @@ export async function snapshot(workspace, signal) {
       digest: createHash('sha256').update(bytes).digest('hex'),
       value,
     });
-    if (value === undefined) continue;
-    const tree = name.split('/')[0];
-    assert(!RETIRED_MODEL_STORY_TREES.includes(tree), name);
-    if (typeof value?.type === 'string')
-      assert(value.type !== 'journey' && !value.type.endsWith('_story'), name);
-    if (tree !== 'stories') {
+    if (!isModelInputPath(name) || name === MODEL_MANIFEST_PATH) continue;
+    const tree = name.split('/', 1)[0];
+    assert(MODEL_SOURCE_TREES.includes(tree), name);
+    assert(Object.hasOwn(MODEL_SOURCE_TREE_BY_TYPE, value?.type), name);
+    if (tree !== MODEL_SOURCE_TREE_BY_TYPE.story) {
       assert.notEqual(value?.type, 'story', name);
       continue;
     }
@@ -62,7 +66,11 @@ export async function snapshot(workspace, signal) {
     sources.set(value.id, value);
     operations += operationCount(value);
   }
-  assert.equal(files.get('model.json')?.value?.type, 'fm_model', 'model.json');
+  assert.equal(
+    files.get(MODEL_MANIFEST_PATH)?.value?.type,
+    'fm_model',
+    MODEL_MANIFEST_PATH,
+  );
   const counts = { stories: sources.size, operations };
   const digest = createHash('sha256');
   for (const name of [...files.keys()].sort())
