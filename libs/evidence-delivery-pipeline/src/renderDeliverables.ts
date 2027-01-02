@@ -418,7 +418,7 @@ export async function renderDeliverables(
       {
         modelId: delivery.modelId,
         modelDigest: delivery.digests.model,
-        hasDomainStories: hasResourceWrites(selectStoryPlans(model)),
+        hasResourceWrites: hasResourceWrites(selectStoryPlans(model)),
         agents: options.effectiveConfig?.delivery.agentsMd ?? true,
         documentation: documentationFiles !== undefined,
       },

@@ -45,7 +45,7 @@ type Files = Readonly<Record<string, string>>;
 interface Publication {
   modelId: string;
   modelDigest: string;
-  hasDomainStories: boolean;
+  hasResourceWrites: boolean;
   agents: boolean;
   documentation: boolean;
   inputs: Record<string, string>;
@@ -105,7 +105,7 @@ function navigation(data: Publication, development: Files) {
   return {
     workspaceIndex: {
       path: indexPaths.workspaceIndexFile,
-      content: renderWorkspaceIndex(data.hasDomainStories, scope),
+      content: renderWorkspaceIndex(data.hasResourceWrites, scope),
     },
     agentsEntryBlock: data.agents ? renderAgentsEntryBlock(scope) : undefined,
   };
@@ -119,7 +119,7 @@ function readPublication(bytes: string): Publication {
     !isRecord(data.inputs) ||
     typeof data.modelId !== 'string' ||
     typeof data.modelDigest !== 'string' ||
-    typeof data.hasDomainStories !== 'boolean' ||
+    typeof data.hasResourceWrites !== 'boolean' ||
     typeof data.agents !== 'boolean' ||
     typeof data.documentation !== 'boolean' ||
     digestBytes(compactCanonicalJson(data)) !== digest

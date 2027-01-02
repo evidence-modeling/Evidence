@@ -43,9 +43,10 @@ import {
 import { buildDelivery } from '@evidence/api';
 import { createAcceptanceModel } from '@evidence/api/testing';
 import { pointerTarget } from '@evidence/api/delivery';
-import { issueScene } from '@evidence/model-core/testing';
+import { createCatalogModel, issueScene } from '@evidence/model-core/testing';
 import { applyStoryCatalog, authoredStories } from '@evidence/model-core';
 import { publishStoryReports, type StoryReport } from './storyReferences.js';
+import { markdownFile, rebuildMarkdown } from './publishedMarkdown.js';
 import {
   projectDeliverables,
   projectWorkspaceImplementation,
@@ -194,6 +195,29 @@ it('detects a missing capability card and rebuilds the implementation tree from 
     ]),
   });
   await expect(readFile(brunoPath)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
+it('requires a digest-covered resource write flag to rebuild the workspace index', async () => {
+  const plan = await planWorkspaceDeliverables(
+    workspace,
+    createCatalogModel(),
+    {},
+  );
+  await commitWorkspaceDeliverables(workspace, plan);
+  const file = path.join(workspace.root, markdownFile);
+  const publication = JSON.parse(await readFile(file, 'utf8'));
+  expect(publication.data.hasResourceWrites).toBe(true);
+  await rm(workspace.index);
+  await rebuildMarkdown(workspace);
+  expect(await readFile(workspace.index, 'utf8')).toContain('aggregate ETag');
+
+  publication.data.hasResourceWrites = false;
+  await writeFile(file, compactCanonicalJson(publication) + '\n');
+  await expect(rebuildMarkdown(workspace)).rejects.toThrow(markdownFile);
+  delete publication.data.hasResourceWrites;
+  publication.digest = digestBytes(compactCanonicalJson(publication.data));
+  await writeFile(file, compactCanonicalJson(publication) + '\n');
+  await expect(rebuildMarkdown(workspace)).rejects.toThrow(markdownFile);
 });
 
 it('retires obsolete implementation formats only when the prior publication owns the surviving bytes', async () => {
